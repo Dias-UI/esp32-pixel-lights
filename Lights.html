@@ -1,0 +1,44 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Christmas lights</title><style>body{background:#091721;color:#effafa;font:16px system-ui;max-width:510px;margin:auto;padding:14px}header,section{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0}header{justify-content:space-between;position:sticky;top:0;background:#091721}button,select,input{background:#203745;color:inherit;border:0;border-radius:10px;padding:10px;font:inherit;min-width:0}button.active,#power{background:#75edbb;color:#092221}button{flex:auto}#power{flex:none}canvas{width:100%;background:#040a10;border-radius:14px;touch-action:none}small{color:#99bbce}input[type=color]{padding:0;height:40px}input[type=range]{width:28%;accent-color:#75edbb;padding:0}input[type=file]{width:92%}</style>
+<header><b>Christmas lights</b><button id=power>Start</button></header><small id=statusLine></small><canvas id=grid width=600 height=450></canvas>
+<section>Brightness<input id=light type=range min=10 max=100 value=50> Speed<input id=speed type=range min=1 max=10 value=4></section>
+<section id=modes></section><section><select id=layout><option value=20>20 × 15</option><option value=30>30 × 10</option></select><input id=ink type=color value=#ff4422><button id=erase>Erase</button><button id=clearArt>Clear</button></section>
+<section>LED <input id=num type=number min=1 max=300 value=1 style="width:60px"><button id=nextLed>Next LED</button><button id=saveBtn>Save art</button><button id=loadBtn>Recall</button></section>
+<section><input id=msg value="MERRY CHRISTMAS" style="flex:1"><button id=scrollBtn>Scroll text</button></section>Picture / logo<input id=photo type=file accept="image/*"><small>Tap or drag to draw. Save art stores a still frame on this device. Output capped for bench testing. Keep this page open.</small><script>// RGB frames, row-major viewed from front. WLED in 1D mode.
+function frame(w,h,mode,t=0,art=[],level=8){
+ if(!Number.isInteger(w)||!Number.isInteger(h)||Math.min(w,h)<1||w*h>4096)throw RangeError('Grid');
+ const out=new Uint8Array(w*h*3);level=Math.max(0,Math.min(255,level));
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+ const i=y*w+x,j=y*w+(y%2?w-1-x:x),d=Math.abs(x-(w-1)/2);
+ let c=0;
+ switch(mode){
+ case 'Tree':c=y===0&&d<=.5?0xffce35:y>=h-2?(d<=1?0xb75a12:0):d<=y*w/h*.52?((i*17+t)%13===0?0xff2244:0x00cb51):0;break;
+ case 'Snow':c=(y+17*h-(t%(17*h))+x*x*7+x*3)%17===0?0xbcdeff:0;break;
+ case 'Candy cane':c=(x+y+t)%6<3?0xff0010:0xffdfbc;break;
+ case 'Test':c=j===t%(w*h)?0xff0000:0;break;
+ case 'Art':c=art[i]||0;break;
+ }
+ for(let k=0;k<3;k++)out[3*j+k]=Math.round(((c>>(16-8*k))&255)*level/255);
+ }return out;
+}
+function packets(rgb){const list=[];for(let i=0;i<rgb.length;i+=1200){const part=rgb.slice(i,i+1200),b=new Uint8Array(10+part.length),v=new DataView(b.buffer);b.set([i+part.length===rgb.length?65:64,0,1,1]);v.setUint32(4,i);v.setUint16(8,part.length);b.set(part,10);list.push(b)}return list}
+if(typeof module!=='undefined')module.exports={frame,packets};
+const ctx=grid.getContext('2d'),buf=document.createElement('canvas'),b=buf.getContext('2d',{willReadFrequently:true}),remote=location.hostname==='192.168.4.1';let w=20,h=15,mode='Test',on=false,t=0,art=Array(300).fill(0),busy=false,stamp=0,raw=[],info='Not sent';
+let seed=Math.random()*9999;
+function rnd(i){let z=Math.sin(i*78.233+seed)*43758.5453;return z-Math.floor(z)}
+function glow(c,q){return [16,8,0].reduce((v,k)=>v|(Math.round(((c>>k)&255)*q)<<k),0)}
+function sky(i){let period=15+Math.floor(rnd(i)*30),u=t+Math.floor(rnd(i+400)*period),k=i+Math.floor(u/period)*313;if(rnd(k+800)>.38)return 0;let f=(u%period)/period;return glow([0xffc35a,0xfff4ce,0x99cdff,0xffffff][Math.floor(rnd(k+1200)*4)],Math.sin(Math.PI*f)**6)}
+function winter(){let pixels=art.map((_,i)=>glow(0x102660,.35+.65*Math.floor(i/w)/h));for(let n=0;n<30;n++){let y=Math.floor((rnd(n)*h+t*(.17+.45*rnd(n+90)))%h),x=Math.floor(w+rnd(n+180)*w+1.3*Math.sin(t*.17+n))%w;pixels[y*w+x]=glow(0xbbeaff,.4+.6*rnd(n+300))}
+for(let i=0;i<300;i++){let y=Math.floor(i/w),d=Math.abs(i%w-(w-1)/2),r=(y-1)/(h-3);if(y===h-1)pixels[i]=d<1?0xd97824:0x5387b0;else if(y===0&&d<1)pixels[i]=glow(0xffda45,.8+.2*Math.cos(t*.5));else if(y>0&&d<=.55+r*h*.49-(y%4===0?.8:0))pixels[i]=rnd(i+500)<.24?glow([0xff1833,0xffbb16,0x868aff][i%3],.65+.35*Math.sin(t*.43+i)):0x00a348}return pixels}
+function choose(m){if(m==='Stars'||m==='Tree + Snow')seed=Math.random()*9999;mode=m;t=0;for(let el of modes.children)el.classList.toggle('active',el.textContent===m)}
+for(let m of ['Test','Tree + Snow','Tree','Snow','Candy cane','Stars','Chase','Rainbow','Waves','Draw','Text']){let el=document.createElement('button');el.textContent=m;el.onclick=()=>choose(m);modes.append(el)}choose('Test');
+layout.onchange=()=>{w=+layout.value;h=300/w;grid.height=600*h/w};power.onclick=()=>{on=!on;power.textContent=on?'Turn off':'Start'};num.oninput=()=>choose('Test');nextLed.onclick=()=>{num.value=+num.value%300+1;choose('Test')};scrollBtn.onclick=()=>choose('Text');erase.onclick=()=>ink.value='#000000';clearArt.onclick=()=>{art.fill(0);choose('Draw')};
+function paint(e){let r=grid.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)*w/r.width),y=Math.floor((e.clientY-r.top)*h/r.height);if(x>=0&&x<w&&y>=0&&y<h){choose('Draw');art[y*w+x]=parseInt(ink.value.slice(1),16)}}grid.onpointerdown=e=>{grid.setPointerCapture(e.pointerId);paint(e)};grid.onpointermove=e=>{if(e.buttons)paint(e)};
+function sample(){let d=b.getImageData(0,0,w,h).data;return Array.from({length:300},(_,i)=>((d[4*i]<<16)|(d[4*i+1]<<8)|d[4*i+2]))}
+photo.onchange=async()=>{let img=await createImageBitmap(photo.files[0]),s=Math.min(w/img.width,h/img.height);buf.width=w;buf.height=h;b.drawImage(img,(w-img.width*s)/2,(h-img.height*s)/2,img.width*s,img.height*s);art=sample();choose('Draw')};
+function index(i){return Math.floor(i/w)%2?i+w-1-2*(i%w):i}
+saveBtn.onclick=()=>{let name=prompt('Favorite name');if(name)localStorage['led:'+name]=JSON.stringify([w,Array.from({length:300},(_,i)=>{let j=3*index(i);return raw[j]*65536+raw[j+1]*256+raw[j+2]})])};loadBtn.onclick=()=>{let key=prompt('Enter name: '+Object.keys(localStorage).filter(k=>k.startsWith('led:')).map(k=>k.slice(4)).join(', '));if(key&&localStorage['led:'+key]){let [v,a]=JSON.parse(localStorage['led:'+key]);layout.value=v;layout.onchange();art=a;choose('Draw')}};
+function render(){let a=art,m=mode;if(m==='Text'){buf.width=w;buf.height=h;b.font='bold '+h+'px sans-serif';b.fillStyle=ink.value;b.fillText(msg.value,w-t%(w+Math.ceil(b.measureText(msg.value).width)),h-2);a=sample()}
+if(['Stars','Chase','Rainbow','Waves'].includes(m))a=art.map((_,i)=>{if(m==='Stars')return sky(i);if(m==='Chase')return (index(i)+300-t%300)%15<3?0xff3212:0;if(m==='Waves')return Math.floor(127+120*Math.sin(i%w*.5+t*.4+Math.floor(i/w)))*257;return [0xff0022,0xff8800,0xffef00,0x00ee66,0x0088ff,0xa044ff][(i%w+t)%6]});
+if(m==='Tree + Snow'){a=winter();m='Draw'}raw=frame(w,h,['Text','Draw','Stars','Chase','Rainbow','Waves'].includes(m)?'Art':m,m==='Test'?Math.max(0,Math.min(299,+num.value-1)):t,a,255);ctx.clearRect(0,0,600,grid.height);let out=raw.map(v=>on?Math.round(v*light.value/100):0);for(let i=0;i<300;i++){let j=index(i)*3;ctx.fillStyle=out[j]+out[j+1]+out[j+2]?'rgb('+out.slice(j,j+3).join(',')+')':'#172631';ctx.beginPath();ctx.arc((i%w+.5)*600/w,(Math.floor(i/w)+.5)*600/w,235/w,0,7);ctx.fill()}
+statusLine.textContent=(remote?info:'Preview only')+' · '+mode+' · '+(on?'On':'Off');if(on&&Date.now()-stamp>=500/speed.value){stamp=Date.now();t++}if(remote&&!busy){busy=true;fetch('/frame',{method:'POST',body:Array.from(out,v=>v.toString(16).padStart(2,'0')).join(''),signal:AbortSignal.timeout(1200)}).then(r=>info=r.ok?'C3 acknowledged':'Rejected').catch(()=>info='Disconnected').finally(()=>busy=false)}}setInterval(render,90);render();
+</script>

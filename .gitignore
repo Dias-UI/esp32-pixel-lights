@@ -1,0 +1,5 @@
+.pio/
+.history/
+src/credentials.h
+src/page.h
+__pycache__/
